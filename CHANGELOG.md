@@ -5,6 +5,8 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-16
+
 ### Changed
 
 - Now Playing with three or more streams still says who's watching. Each row leads with the viewer and their device, as a single stream's banner does, ahead of the quality. ([#50](https://github.com/askvalet/valet/issues/50))
@@ -464,7 +466,8 @@ From an audit before the first release. Everyone signed in has to sign in once m
 - 3D models of the home and the PC, cameras, a thermostat and a calendar.
 - MCP servers as assistant tools, and single-file community integrations.
 
-[Unreleased]: https://github.com/askvalet/valet/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/askvalet/valet/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/askvalet/valet/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/askvalet/valet/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/askvalet/valet/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/askvalet/valet/compare/v0.8.3...v0.9.0
