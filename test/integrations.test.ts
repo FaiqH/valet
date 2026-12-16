@@ -887,6 +887,25 @@ test('updates: reading images and versions, and only comparing like with like', 
   });
   assert.deepEqual(tags, ['1', '2']);
   assert.match(seen[1], /token\?service=ghcr\.io&scope=repository%3Aa%2Fb%3Apull/);
+
+  // ghcr.io answers 1000 tags a page, oldest first: Immich's tens of thousands of commit- tags hid its newest versions
+  const asked: string[] = [];
+  const paged = await listTags({ registry: 'ghcr.io', repo: 'a/b', tag: 'v1.0.0' }, async (url, headers) => {
+    asked.push(url);
+    if (url.includes('/token')) return new Response(JSON.stringify({ token: 'T' }));
+    if (headers?.Authorization !== 'Bearer T') return new Response('', { status: 401, headers: { 'www-authenticate': 'Bearer realm="https://ghcr.io/token",service="ghcr.io"' } });
+    if (url.includes('last=v1.0.0')) return new Response(JSON.stringify({ tags: ['commit-x', 'v1.1.0'] }), { headers: { link: '<https://elsewhere.example/v2/a/b/tags/list?last=v1.1.0>; rel="next"' } });
+    const p = Number(url.match(/last=old-(\d+)/)?.[1] ?? -1) + 1;   // endless old pages
+    return new Response(JSON.stringify({ tags: p ? [`old-${p}`] : ['v1.0.0', 'old-0'] }), { headers: { link: `</v2/a/b/tags/list?last=old-${p}&n=1000>; rel="next"` } });
+  });
+  assert.equal(asked.filter(u => u.includes('last=old-')).length, 19, 'twenty pages from the start, no more');
+  assert.ok(asked.includes('https://ghcr.io/v2/a/b/tags/list?n=1000&last=v1.0.0'), 'then on from the running tag');
+  assert.ok(!asked.some(u => u.includes('elsewhere')), 'and never off the registry');
+  assert.equal(newest('v1.0.0', paged!)?.tag, 'v1.1.0');
+  // a short list is read once
+  let pages = 0;
+  assert.deepEqual(await listTags({ registry: 'ghcr.io', repo: 'a/b', tag: '1' }, async () => (pages++, new Response(JSON.stringify({ tags: ['1', '2'] })))), ['1', '2']);
+  assert.equal(pages, 1);
 });
 
 test('docker updates: names what\'s behind, surfaces warnings, and caches registry checks', async () => {

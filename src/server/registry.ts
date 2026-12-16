@@ -37,10 +37,14 @@ export function newest(current: string, tags: string[]) {
 }
 
 type Get = (url: string, headers?: Record<string, string>) => Promise<Response>;
-/** Every tag of an image, or null if the registry won't say. */
+/** Every tag of an image worth comparing, or null if the registry won't say. A registry answers in pages (ghcr.io: 1000 at
+ *  most) and names the next in a Link header. Immich has tens of thousands of build tags (commit-…, pr-…), more than
+ *  PAGES of them, so when the list runs past that it's read once more from the running tag on (`last`): ghcr.io lists
+ *  tags oldest first, so that's everything published since, which is where a newer version is. */
+const PAGES = 20;
 export async function listTags(ref: Ref, get: Get) {
-  const url = `https://${ref.registry}/v2/${ref.repo}/tags/list?n=2000`;
-  let r = await get(url);
+  const base = `https://${ref.registry}`, list = `${base}/v2/${ref.repo}/tags/list?n=1000`;
+  let auth: Record<string, string> | undefined, r = await get(list);
   if (r.status === 401) {
     const c = r.headers.get('www-authenticate') ?? '', part = (k: string) => c.match(new RegExp(`${k}="([^"]+)"`))?.[1];
     const realm = part('realm');
@@ -49,10 +53,24 @@ export async function listTags(ref: Ref, get: Get) {
     const t = await get(`${realm}?${q}`);
     if (!t.ok) return null;
     const j = await t.json() as { token?: string; access_token?: string };
-    r = await get(url, { Authorization: `Bearer ${j.token ?? j.access_token}` });
+    auth = { Authorization: `Bearer ${j.token ?? j.access_token}` };
+    r = await get(list, auth);
   }
   if (!r.ok) return null;
-  return ((await r.json() as { tags?: string[] }).tags ?? []);
+  /** Reads pages on from a first answer; true if there were more than PAGES of them. */
+  const read = async (first: Response, into: Set<string>) => {
+    for (let page = 0, res = first; ; page++) {
+      if (!res.ok) return false;
+      for (const t of (await res.json() as { tags?: string[] | null }).tags ?? []) into.add(t);
+      const next = res.headers.get('link')?.match(/<([^>]+)>\s*;\s*rel="?next"?/)?.[1], to = next && new URL(next, base);
+      if (!to || to.origin !== base) return false;   // the next page stays on the registry the token is for
+      if (page + 1 >= PAGES) return true;
+      res = await get(to.href, auth);
+    }
+  };
+  const tags = new Set<string>();
+  if (await read(r, tags)) { const since = await get(`${list}&last=${encodeURIComponent(ref.tag)}`, auth); if (since.ok) await read(since, tags); }
+  return [...tags];
 }
 
 /** The lines of release notes someone updating needs to see. */

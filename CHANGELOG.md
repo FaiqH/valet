@@ -12,6 +12,7 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 ### Fixed
 
 - Jellyfin's and Emby's Recently Added no longer lists a new series twice when it was added together with its episodes. ([#56](https://github.com/askvalet/valet/issues/56))
+- Docker updates notice a new version of an image with tens of thousands of tags, such as Immich's on ghcr.io. Valet read only the first page of the tag list, which held build tags (`commit-…`, `pr-…`), and called Immich current when v3.4.2 was out. It now reads on through the pages and, when there are too many, from the running tag on.
 
 ## [0.9.2] - 2026-12-06
 
