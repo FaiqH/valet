@@ -146,7 +146,9 @@ export function mediaServer(f: Flavour) {
           title: 'Recently added', interval: 300_000, card: 'shelf', personal: true,
           async fetch() {
             const u = await user(), list = await api<any[]>(`${f.latest(u.id)}Limit=16&Fields=DateCreated,PrimaryImageAspectRatio&IncludeItemTypes=Movie,Series,Episode&GroupItems=true`);
-            const items: ShelfItem[] = (list ?? []).map(i => ({ id: i.Id, title: titleOf(i), subtitle: subtitleOf(i), image: poster(i), backdrop: backdrop(i), href: link(i), badge: i.DateCreated ? fmt.relativeDay(i.DateCreated).replace('Tonight', 'Today') : undefined }));
+            // a series added with its episodes comes back twice, once as itself and once standing in for the episodes (#56)
+            const seen = new Set<string>(), once = (list ?? []).filter(i => !i?.Id || (!seen.has(i.Id) && !!seen.add(i.Id)));
+            const items: ShelfItem[] = once.map(i => ({ id: i.Id, title: titleOf(i), subtitle: subtitleOf(i), image: poster(i), backdrop: backdrop(i), href: link(i), badge: i.DateCreated ? fmt.relativeDay(i.DateCreated).replace('Tonight', 'Today') : undefined }));
             return { type: 'shelf' as const, title: 'Recently added', icon: 'film', href: web, source, aspect: 'poster' as const, layout: 'focus' as const, items, empty: 'Nothing added yet',
               summary: items[0] && { label: 'Recently added', icon: 'film', value: items[0].title, sub: items[0].badge, image: items[0].backdrop ?? items[0].image } };
           },

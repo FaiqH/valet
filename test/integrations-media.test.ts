@@ -86,6 +86,8 @@ test('jellyfin: continue watching and recently added are the first administrator
   assert.equal(recent.items[0].image, '/img/f2f2/Primary/p2');
   assert.equal(recent.items[0].backdrop, '/img/f2f2/Backdrop/b2');
   assert.equal(ctx.calls.filter(c => c.url.endsWith('/Users')).length, 1, 'who it is is asked once');
+  const twice = fake(route([[/\/Users$/, users], ['/Items/Latest', [film, episode, film]]]));   // a new series and its new episodes (#56)
+  assert.deepEqual((await make(jellyfin, { url: 'http://jf:8096', key: 'k' }, twice).widgets.recent.fetch() as any).items.map((i: any) => i.id), [film.Id, episode.Id]);
 
   const kid = fake(jf());
   await make(jellyfin, { url: 'http://jf:8096', key: 'k', user: 'kid' }, kid).widgets.recent.fetch();
