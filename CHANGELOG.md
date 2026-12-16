@@ -8,6 +8,7 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 ### Changed
 
 - Now Playing with three or more streams still says who's watching. Each row leads with the viewer and their device, as a single stream's banner does, ahead of the quality. ([#50](https://github.com/askvalet/valet/issues/50))
+- Dependency updates: Hono 4.13.23, Vite 8.4.1, Lucide 1.88, the AI SDK's MCP client and Geist 5.3.1; for the docs site, css-what 8.1 and semver with their security fixes (build time only).
 
 ### Fixed
 
