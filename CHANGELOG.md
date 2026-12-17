@@ -5,6 +5,8 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
 ### Added
 
 - Add a torrent to qBittorrent from Valet. The Downloads card has a line to paste a magnet link or a link to a .torrent into, and a button to pick a .torrent file, or drop one on the line. In chat, paste the link or attach the file; ⌘K takes `add torrent <magnet>`. A category, a save path and adding it paused can be asked for in chat, and the integration's new `add: { category, savePath, paused }` sets what a torrent gets otherwise (`add: false` leaves the line off the card). Only someone whose profile may press the card's actions sees the line, and a wall never does. An empty Downloads card now stays on the page for them, so there's somewhere to add one. ([#57](https://github.com/askvalet/valet/discussions/57))
@@ -476,7 +478,8 @@ From an audit before the first release. Everyone signed in has to sign in once m
 - 3D models of the home and the PC, cameras, a thermostat and a calendar.
 - MCP servers as assistant tools, and single-file community integrations.
 
-[Unreleased]: https://github.com/askvalet/valet/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/askvalet/valet/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/askvalet/valet/compare/v0.9.3...v0.10.0
 [0.9.3]: https://github.com/askvalet/valet/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/askvalet/valet/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/askvalet/valet/compare/v0.9.0...v0.9.1
