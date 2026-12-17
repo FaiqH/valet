@@ -982,7 +982,7 @@ Each entry under `integrations:` has an id (what you use in widget keys and `ass
 | `paperless` | `url`, `token` | `recent` |
 | `pihole` | `url`, `password` (an app password) | `stats` (the last 24 hours as columns, the blocked share in red; as a tile, the ads blocked with the share as a pie) |
 | `proxmox` | `url`, `key` (an API token, `user@realm!tokenid=secret`), `insecure` (Proxmox's certificate is self-signed), `node` (only this one), `vmid` (the status card shows just this guest) | `guests`, `storage`, `status` |
-| `qbittorrent` | `url`, `username`, `password`, `arr` (Sonarr/Radarr `{ type, url, apiKey }` for titles and posters) | `active` |
+| `qbittorrent` | `url`, `username`, `password`, `arr` (Sonarr/Radarr `{ type, url, apiKey }` for titles and posters), `add` (what a torrent added from Valet gets: `{ category, savePath, paused }`; `false` leaves the add line off the card) | `active` |
 | `repository` | `repos` (`owner/name`), `token`, `title` | `repos` |
 | `rgb-control` | `url`, `build`, `view` (`turn`, `tilt`, `draggable`), `presets`, `controls`, `interval` | `pc` |
 | `romm` | `url`, `username`, `password` | `recent` |

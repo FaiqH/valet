@@ -101,7 +101,7 @@ the bottom. Give `calendar` the events the browser may page through, and say wha
 ], summary: { label: 'Family', icon: 'calendar', value: 'Daycare', sub: 'Mon · 8:30 AM' } }
 ```
 
-A `list` or `controls` card can end with a line to type into. Enter runs your action with the words, so a plugin's
+A `list`, `controls` or `media` card can end with a line to type into (and, with `file`, to pick or drop a file on). Enter runs your action with the words, so a plugin's
 to-do list or shopping list can be added to from the page, through the same checks as its buttons:
 
 ```js

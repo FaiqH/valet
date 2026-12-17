@@ -8,7 +8,7 @@ import { renderToString } from 'react-dom/server';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { stateOf } from '../src/shared/cards.ts';
 import { checkCard } from '../src/shared/cards.schema.ts';
-import { Headlines, lineColor, MiniRing, Showcase, siteOf, SummaryTile, Widget } from '../src/web/cards.tsx';
+import { Headlines, isEmpty, lineColor, MiniRing, Showcase, siteOf, SummaryTile, Widget } from '../src/web/cards.tsx';
 import { Counter, ElasticSlider, Flap, pose, RowSlot, rubber, Tick, useRows } from '../src/web/feel.tsx';
 import { byDay, CalendarView, headsUp, span, splitToday, Thermostat, WeatherCard } from '../src/web/home-cards.tsx';
 import HomeCase from '../src/web/visuals/home-case.tsx';
@@ -121,6 +121,20 @@ test('now playing rows (three or more streams) still say who is watching, ahead 
   const out = html({ type: 'media', items: [s('Jim', 'Apple TV'), s('Ana', undefined, 'paused'), s('Lee', 'Roku')] });
   assert.match(out, /Jim on Apple TV · 1080p · Direct Play/); assert.match(out, /Ana · Paused · 1080p/); assert.match(out, /Lee on Roku/);
   assert.match(html({ type: 'media', items: [1, 2, 3].map(i => ({ title: `Dl ${i}`, icon: 'download', tags: ['2 MB/s'] })) }), />2 MB\/s</);   // no viewer, unchanged
+});
+
+test('a media card can take a link or a file on its add line, and an empty one keeps its place only for someone who can use it', () => {
+  const card = { type: 'media', title: 'Downloading', items: [], empty: 'Nothing downloading',
+    add: { placeholder: 'Paste a magnet link…', action: 'add', max: 8000, link: true, file: { arg: 'file', accept: '.torrent' } } };
+  assert.ok(checkCard(card).success);
+  const on = html(card, { run: true });
+  assert.match(on, /placeholder="Paste a magnet link…"/); assert.match(on, /autoCapitalize="none"/); assert.match(on, /inputMode="url"/);
+  assert.match(on, /accept="\.torrent"/); assert.match(on, /aria-label="Choose a file"/);
+  assert.doesNotMatch(html(card), /Paste a magnet link/, 'no line where nothing can be pressed');
+  assert.equal(isEmpty(card as any), true, 'a wall, or someone who can\'t add, sees no empty card');
+  assert.equal(isEmpty(card as any, true), false);
+  assert.equal(isEmpty({ ...card, add: undefined } as any, true), true);
+  assert.ok(!checkCard({ ...card, add: { ...card.add, file: { arg: 'text', accept: '.torrent' } } }).success, 'the file has an argument of its own');
 });
 
 test('shelf: a next step opens from the whole tile, and the arrows start with nowhere to go back to', () => {

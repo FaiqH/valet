@@ -573,8 +573,11 @@ export function NowPlaying({ m, compact }: { m: MediaItem; compact?: boolean }) 
   );
 }
 
-/** True when a card has nothing worth a slot on the page (e.g. Now Playing with nothing playing). */
-export const isEmpty = (card?: CardT) => ((card?.type === 'media' || card?.type === 'photos') && !card.items.length) || chartless(card);
+/** True when a card has nothing worth a slot on the page (e.g. Now Playing with nothing playing). `adding`: this person
+ *  may use the card's add line here, and then it's worth its slot empty (Downloads, which takes a torrent: that's when
+ *  you'd add one). A wall can't type, so there it goes as before. */
+export const isEmpty = (card?: CardT, adding = false) =>
+  ((card?.type === 'media' && !(adding && card.add)) || card?.type === 'photos') && !card.items.length || chartless(card);
 
 /** A download getting nowhere, whether its integration says so or only its state does. */
 const stallOf = (m: MediaItem): Stall | undefined => m.stall ?? (m.icon === 'download' && m.state === 'buffering' ? { word: m.tags?.find(t => /stalled|finding/i.test(t)) ?? 'Stalled' } : undefined);
@@ -1569,8 +1572,8 @@ function WidgetView({ card, run, title, status, compact, columns, minimal, headl
         {card?.banner && <BannerLine b={card.banner} run={run} />}
         {card ? <div className={cn(fade, 'flex min-w-0 flex-1 flex-col')}><CardBody card={card} run={run} large={large} fill={fill} columns={columns} minimal={minimal || (compact && card.type === 'status')} /></div> : <CardSkeleton kind={kind} />}
         {/* a line to type into goes where a button would work, never in chat (cards there can't act) */}
-        {(card?.type === 'list' || card?.type === 'controls') && card.add && run && !compact && run.may?.(card.add.action) !== false
-          ? <AddLine add={card.add} run={run} ruled={card.items.length > 0} lead={!!card.add.check} rows={card.items.map(i => 'label' in i ? `${i.id}:${i.label}` : i.id ?? i.title).join('\n')} /> : null}
+        {(card?.type === 'list' || card?.type === 'controls' || card?.type === 'media') && card.add && run && !compact && run.may?.(card.add.action) !== false
+          ? <AddLine add={card.add} run={run} ruled={card.items.length > 0} lead={!!card.add.check} rows={card.items.map(i => 'label' in i ? `${i.id}:${i.label}` : ('id' in i ? i.id : undefined) ?? i.title).join('\n')} /> : null}
         {card?.buttons?.length && run ? <CardButtons buttons={card.buttons} run={run} /> : null}
       </CardContent>
     </Shell>

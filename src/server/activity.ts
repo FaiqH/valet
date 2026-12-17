@@ -27,6 +27,15 @@ export function outcome(e: Pick<Entry, 'ok' | 'error' | 'undone' | 'who' | 'via'
 }
 const FILE = () => resolve(process.env.VALET_DATA ?? 'data', 'activity.json');
 
+/** An input as the log keeps it: a long string (a file's base64, from a card's add line) is cut to what tells it apart,
+ *  so one press can't put megabytes in the log. */
+export function kept(v: unknown, depth = 0): unknown {
+  if (typeof v === 'string') return v.length > 500 ? `${v.slice(0, 120)}… (${v.length} characters)` : v;
+  if (!v || typeof v !== 'object' || depth > 6) return v;
+  if (Array.isArray(v)) return v.slice(0, 50).map(x => kept(x, depth + 1));
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, kept(x, depth + 1)]));
+}
+
 export class Activity {
   entries: Entry[] = [];
   private redact: (s: string) => string;
@@ -34,7 +43,7 @@ export class Activity {
   constructor(redact: (s: string) => string = s => s) { this.redact = redact; }
   async load() { this.entries = await readFile(FILE(), 'utf8').then(JSON.parse).catch(() => []); return this; }
   add(e: Omit<Entry, 'id' | 'at'>) {
-    const clean: Entry = { ...JSON.parse(this.redact(JSON.stringify({ ...e, action: e.action ?? e.what, target: e.target ?? targetOf(e.input) }))), id: (this.entries.at(-1)?.id ?? 0) + 1, at: Date.now() };
+    const clean: Entry = { ...JSON.parse(this.redact(JSON.stringify({ ...e, input: kept(e.input), action: e.action ?? e.what, target: e.target ?? targetOf(e.input) }))), id: (this.entries.at(-1)?.id ?? 0) + 1, at: Date.now() };
     this.entries.push(clean);
     if (this.entries.length > 2000) this.entries.splice(0, this.entries.length - 2000);
     if (sandbox.on) return clean;

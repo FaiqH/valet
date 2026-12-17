@@ -511,6 +511,8 @@ function Home({ account, who }: { account: boolean; who?: string }) {
   // rest: no button in ⌘K, and a card of an integration they were given nothing on is read-only
   const granted = page?.member?.actions, may = (key: string, action?: string) => !granted || granted.some(a => action ? a === `${key.split('.')[0]}.${action}` : a.startsWith(`${key.split('.')[0]}.`));
   mayNow.current = may;
+  /** This person can use the card's add line here, so an empty one keeps its place. */
+  const adds = (key: string, card?: CardData) => page?.canAct !== false && !!card && 'add' in card && !!card.add && may(key, card.add.action);
   const actions = page?.canAct === false ? [] : Object.values(state).flatMap(w => (w.card?.buttons ?? []).filter(b => may(w.key, b.action)).map(b => ({ key: w.key, b, card: w.card!.title ?? page?.widgets[w.key]?.title ?? w.key })));
   // every service from the status cards, for ⌘K: type a name, open it
   const services = Object.values(state).flatMap(w => w.card?.type === 'status' ? w.card.items.filter(i => i.href) : []);
@@ -541,7 +543,7 @@ function Home({ account, who }: { account: boolean; who?: string }) {
   const swell = useDock(railBox, navSide);
   useEffect(() => { dockBox.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [view, nav.length]);   // a dock that scrolls keeps its tab in sight
   // remember what's empty (nothing playing), so it doesn't flash a placeholder on the next visit
-  useEffect(() => { for (const [k, s] of Object.entries(state)) if (isEmpty(s.card)) noteShape(k, { empty: true }); }, [state]);
+  useEffect(() => { for (const [k, s] of Object.entries(state)) if (isEmpty(s.card, adds(k, s.card))) noteShape(k, { empty: true }); }, [state]);
 
   // the page waits a moment for its first readings and arrives whole, rather than cards popping in and pushing each other
   const [settled, setSettled] = useState(false);
@@ -665,7 +667,7 @@ function Home({ account, who }: { account: boolean; who?: string }) {
               )
               : (
                 (() => {
-                  const keys = sec.widgets.filter(key => state[key] ? !isEmpty(state[key].card) : !shapeOf(key)?.empty);
+                  const keys = sec.widgets.filter(key => state[key] ? !isEmpty(state[key].card, adds(key, state[key].card)) : !shapeOf(key)?.empty);
                   const widget = (key: string, large = false, fill: boolean | 'always' = false, dense = false) => {
                     const s = state[key], o = sec.looks?.[key], card = dress(asView(view === 'all' ? favorites(s?.card, sec.favorites) : s?.card, o?.view), o);
                     const body = <Shaped key={key} id={key} card={s?.card}><Widget large={large} fill={fill} card={card} kind={shapeOf(key)?.t} failed={s?.error} title={o?.title ?? page?.widgets[key]?.title} columns={aside ? sec.columns : undefined} minimal={dense || sec.variant === 'minimal' || (phone && view === 'all')} headless={o?.header === false || (o?.header !== true && sec.header === false)}
@@ -803,7 +805,7 @@ function Home({ account, who }: { account: boolean; who?: string }) {
         )}
         {!chatWide && (() => {
           // sections placed left/right become a sidebar beside the rest on wide screens; stacked on smaller ones
-          const shown = sections.filter(sec => sec.display === 'media' ? mediaOf(sec.widgets).length > 0 : sec.display !== 'cards' || sec.widgets.some(k => !isEmpty(state[k]?.card)));
+          const shown = sections.filter(sec => sec.display === 'media' ? mediaOf(sec.widgets).length > 0 : sec.display !== 'cards' || sec.widgets.some(k => !isEmpty(state[k]?.card, adds(k, state[k]?.card))));
           const side = shown.filter(x => x.place === 'left' || x.place === 'right'), rest = shown.filter(x => x.place !== 'left' && x.place !== 'right');
           if (!side.length) return rest.map(x => renderSection(x));
           // a sidebar runs the full height of the page; the greeting and the ask box move into the column beside it

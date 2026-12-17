@@ -159,10 +159,12 @@ app.get('/healthz', c => c.json({ ok: true, widgets: site.hub.snapshot().filter(
 const tooBig = (c: Context) => c.json({ error: 'request too large' }, 413);
 const small = bodyLimit({ maxSize: 256 * 2 ** 10, onError: tooBig }), chatSize = bodyLimit({ maxSize: 8 * 2 ** 20, onError: tooBig });   // a chat carries its history
 const voiceSize = bodyLimit({ maxSize: MAX_AUDIO + 64 * 2 ** 10, onError: c => c.json({ error: 'a recording is limited to about two minutes' }, 413) });
+// a page action may carry a file from a card's add line (a .torrent): 2 MB of it, in base64
+const actionSize = bodyLimit({ maxSize: 3 * 2 ** 20, onError: c => c.json({ error: 'files on a card are limited to 2 MB' }, 413) });
 app.use('/api/*', sameOrigin);                 // before the auth routes, so sign-in is covered too
 // JSON bodies are small; only uploads are big. Capping before anything reads a body means nobody, signed in or not,
 // can make the server buffer megabytes (sign-in routes included).
-app.use('/api/*', async (c, next) => c.req.path === '/api/files' ? next() : c.req.path === '/api/chat' ? chatSize(c, next) : c.req.path === '/api/voice/transcribe' ? voiceSize(c, next) : small(c, next));
+app.use('/api/*', async (c, next) => c.req.path === '/api/files' ? next() : c.req.path === '/api/chat' ? chatSize(c, next) : c.req.path === '/api/voice/transcribe' ? voiceSize(c, next) : c.req.path.startsWith('/api/action/') ? actionSize(c, next) : small(c, next));
 const signedIn = await setupAuth(app, config);
 void ownerless();
 // A paired wall display (wall.token, or a screen's own) may make three reads, each held to its own screens' cards below,

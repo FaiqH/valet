@@ -5,6 +5,15 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+
+- Add a torrent to qBittorrent from Valet. The Downloads card has a line to paste a magnet link or a link to a .torrent into, and a button to pick a .torrent file, or drop one on the line. In chat, paste the link or attach the file; ⌘K takes `add torrent <magnet>`. A category, a save path and adding it paused can be asked for in chat, and the integration's new `add: { category, savePath, paused }` sets what a torrent gets otherwise (`add: false` leaves the line off the card). Only someone whose profile may press the card's actions sees the line, and a wall never does. An empty Downloads card now stays on the page for them, so there's somewhere to add one. ([#57](https://github.com/askvalet/valet/discussions/57))
+- Cards: a media card can have an add line (`add`), and an add line can take a link (`link: true`: no capitals or autocorrect on a phone) and a file (`file: { arg, accept, max }`, sent as base64, 2 MB at most).
+
+### Changed
+
+- The activity log keeps a long input (such as a file sent from a card) as its first characters and its length, not all of it.
+
 ## [0.9.3] - 2026-12-16
 
 ### Changed

@@ -96,7 +96,7 @@ An action may return `{ done: 'Archived a saved link' }`. That's what the activi
 
 ### A line to type into
 
-A `list` or `controls` card can end with a line someone types into, like the To-do card's "New task…". Enter or its button runs one of your actions with the words:
+A `list`, `controls` or `media` card can end with a line someone types into, like the To-do card's "New task…" or the Downloads card's "Paste a magnet link…". Enter or its button runs one of your actions with the words:
 
 ```ts
 fetch: async () => ({
@@ -119,9 +119,19 @@ actions: {
 | `action` | yes | The action that takes the words. |
 | `arg` | | Which argument the words go in. `text` if left out. |
 | `args` | | Fixed arguments sent with them, such as which list. |
-| `max` | | The most characters the line takes. 200 if left out. |
+| `max` | | The most characters the line takes. 200 if left out, 8000 at most. |
+| `check` | | The card is a checklist: the line's button sits where the boxes do. |
+| `link` | | It takes a link, not words: a phone doesn't capitalize, correct or spell-check it. |
+| `file` | | It takes a file too: `{ arg, accept, max }`. See below. |
 
 It's a button that takes words, so a button's rules apply: it isn't drawn on a read-only page, for someone whose profile doesn't list the action, in chat, on a tile, or on the wall unless the card is on `wall.touch`. The page only stops someone typing past `max`; your action's schema is what's checked, so trim and limit the words there, and give its errors in words a person can read, because the line shows them. When the action returns, the words stay until your next card lists something new, then leave the line as the new row arrives.
+
+With `file`, the line gets a button to pick a file, and takes one dropped on it. The file goes to your action in place of the words, as `{ name, data }` under `arg`, `data` being its bytes in base64; `accept` is what the picker offers (`.torrent,application/x-bittorrent`), and `max` the largest it sends, in bytes (1 MB if left out, 2 MB at most). Check the bytes in your action: the picker's `accept` is only a hint. An empty `media` card with a line stays on the page for someone who can use it, so there's somewhere to add the first thing; a media card's line never shows on the wall.
+
+```ts
+add: { placeholder: 'Paste a magnet link…', action: 'add', max: 8000, link: true, file: { arg: 'file', accept: '.torrent', max: 2 * 2 ** 20 } },
+// the action's input: z.object({ text: z.string().optional(), file: z.object({ name: z.string(), data: z.string() }).optional() })
+```
 
 ## Tools
 

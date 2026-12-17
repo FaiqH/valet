@@ -1,5 +1,6 @@
-// qBittorrent Web API v2: what's downloading, overall speed, and pause/resume. With Radarr/Sonarr configured, each
-// download is matched to its movie or episode, so the card shows real titles, posters and backdrops.
+// qBittorrent Web API v2: what's downloading, overall speed, pause/resume, and adding a torrent (a magnet link, a link to
+// a .torrent, or the file itself). With Radarr/Sonarr configured, each download is matched to its movie or episode, so
+// the card shows real titles, posters and backdrops.
 import { z } from 'zod';
 import { defineIntegration, fmt, type Instance } from '../server/core.ts';
 import type { MediaItem } from '../shared/cards.ts';
@@ -11,6 +12,10 @@ export default defineIntegration({
     url: z.string().url(), username: z.string(), password: z.string(), href: z.string().optional(),
     // where downloads come from: matched by torrent hash for titles and artwork
     arr: z.array(z.object({ type: z.enum(['radarr', 'sonarr']), url: z.string().url(), apiKey: z.string() })).default([]),
+    // what a torrent added from Valet gets unless it says otherwise; `add: false` leaves the line off the Downloads card
+    add: z.union([z.literal(false), z.object({
+      category: z.string().optional(), savePath: z.string().optional(), paused: z.boolean().default(false),
+    }).strict()]).default({ paused: false }),
   }),
   create(cfg, ctx) {
     const base = cfg.url.replace(/\/$/, '');
@@ -88,6 +93,55 @@ export default defineIntegration({
       return { ...hit.known, subtitle: part, quality: source && res ? `${source}-${res}` : res };
     }
 
+    // ── adding: a magnet or http(s) link qBittorrent fetches itself, or a .torrent's bytes
+    const MAX_FILE = 2 * 2 ** 20, defaults: { category?: string; savePath?: string; paused?: boolean } = cfg.add || {};
+    const Extra = { category: z.string().trim().max(200).optional(), savePath: z.string().trim().max(1000).optional(), paused: z.boolean().optional() };
+    interface Adding { link?: string; file?: { name: string; data: Buffer }; category?: string; savePath?: string; paused?: boolean }
+    /** A magnet or a web link, or why not. */
+    function linkOf(text: string) {
+      const t = text.trim();
+      if (/^magnet:\?/i.test(t)) { if (!/[?&]xt=urn:bt(ih|mh):/i.test(t)) throw new Error('That magnet link has no torrent in it (no xt=urn:btih)'); return t; }
+      if (/^[0-9a-f]{40}$/i.test(t)) return `magnet:?xt=urn:btih:${t}`;   // a bare info hash
+      let u: URL;
+      try { u = new URL(t); } catch { throw new Error('Paste a magnet link or a link to a .torrent file'); }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Paste a magnet link or a link to a .torrent file');
+      return u.href;
+    }
+    /** A .torrent's bytes, or why not: a bencoded dictionary with an info dictionary in it. */
+    function torrentOf(name: string, data: Buffer) {
+      if (!data.length) throw new Error('That file is empty');
+      if (data.length > MAX_FILE) throw new Error(`That file is over ${fmt.bytes(MAX_FILE)}; a .torrent is usually far smaller`);
+      if (data[0] !== 0x64 || !data.includes('4:info')) throw new Error(`${name} isn't a .torrent file`);
+      return { name: name.replace(/[\/\\\x00-\x1f]/g, '_').slice(0, 200) || 'file.torrent', data };
+    }
+    /** What a person would call it: a magnet's dn=, the file's name, or the link's last part. */
+    function nameOf(a: Adding) {
+      if (a.file) return a.file.name.replace(/\.torrent$/i, '');
+      const l = a.link!;
+      if (/^magnet:/i.test(l)) { const dn = new URLSearchParams(l.slice(l.indexOf('?') + 1)).get('dn'); return dn?.trim() || 'the magnet link'; }
+      const u = new URL(l), raw = u.pathname.split('/').filter(Boolean).pop() ?? '';
+      let last = raw;
+      try { last = decodeURIComponent(raw); } catch {}   // a stray % in a link names it as written
+      return last.replace(/\.torrent$/i, '') || u.host;
+    }
+    async function addTorrent(a: Adding) {
+      const form = new FormData(), paused = a.paused ?? defaults.paused ?? false;
+      if (a.file) form.append('torrents', new Blob([new Uint8Array(a.file.data)], { type: 'application/x-bittorrent' }), a.file.name);
+      else form.append('urls', a.link!);
+      const category = a.category || defaults.category, savePath = a.savePath || defaults.savePath;
+      if (category) form.append('category', category);
+      if (savePath) form.append('savepath', savePath);
+      // 5.x reads `stopped`, 4.x `paused`; each ignores the other
+      form.append('stopped', String(paused)); form.append('paused', String(paused));
+      const res = await api<any>('torrents/add', { method: 'POST', body: form }).catch((e: Error) => {
+        throw new Error(/415/.test(e.message) ? 'qBittorrent says that isn\'t a valid torrent' : e.message);
+      });
+      // 4.x and 5.0 answer "Ok." or "Fails."; later versions count what happened
+      const failed = typeof res === 'string' ? /fail/i.test(res) : !!res?.failure_count && !res.success_count && !res.pending_count;
+      if (failed) throw new Error('qBittorrent didn\'t add it: it may be there already, or not be a torrent');
+      return { name: nameOf(a), category, savePath, paused };
+    }
+
     const widgets = {
       active: {
         title: 'Downloads', interval: 5000, card: 'media',
@@ -112,6 +166,7 @@ export default defineIntegration({
               tone: stuck.some(t => t.added_on && Date.now() / 1000 - t.added_on > 3600) ? 'bad' as const : undefined },   // a minute finding peers is normal; hours isn't
             note: dl.length ? `${dl.length > 1 ? `${dl.length} downloads · ` : ''}↓ ${fmt.rate(info.dl_info_speed)}` : undefined,
             empty: 'Nothing downloading',
+            add: cfg.add === false ? undefined : { placeholder: 'Paste a magnet link…', action: 'add', max: 8000, link: true, file: { arg: 'file', accept: '.torrent,application/x-bittorrent', max: MAX_FILE } },
             buttons: dl.length && dl.every(t => /paused|stopped/i.test(t.state)) ? [{ label: 'Resume all', action: 'resume' }] : undefined,
             // the rings are for what's moving: a dead torrent shouldn't sit there for days
             activity: first && { title: moving.length > 1 ? `${first.title} +${moving.length - 1}` : first.title, subtitle: `↓ ${fmt.rate(info.dl_info_speed)}`,
@@ -142,15 +197,47 @@ export default defineIntegration({
       commands: [
         { say: ['pause downloads', 'pause {name}', 'pause qbittorrent'], run: 'action:pause', label: 'Pause all downloads' },
         { say: ['resume downloads', 'resume {name}', 'unpause downloads', 'resume qbittorrent'], run: 'action:resume', label: 'Resume all downloads' },
+        { say: ['add torrent {text}', 'add {text} to {name}', 'download torrent {text}'], run: 'action:add', label: 'Add {text} to {name}' },
         { say: ['downloads', "what's downloading", 'how are downloads', 'downloads status', '{name} status', 'show {name}', 'check downloads'], run: 'tool:downloads_status', label: 'Show downloads' },
       ],
       actions: {
+        // the Downloads card's line: what was pasted as `text`, or a picked or dropped .torrent as `file`
+        add: {
+          description: 'Add a torrent: a magnet link, a link to a .torrent, or a .torrent file',
+          input: z.object({ text: z.string().trim().max(8000).optional(), file: z.object({ name: z.string().max(255), data: z.string().max(Math.ceil(MAX_FILE / 3) * 4 + 4) }).optional(), ...Extra })
+            .refine(a => !!a.text !== !!a.file, 'Paste a magnet link, or pick a .torrent file'),
+          async run({ text, file, ...extra }) {
+            const a: Adding = { ...extra, ...(file ? { file: torrentOf(file.name, Buffer.from(file.data, 'base64')) } : { link: linkOf(text!) }) };
+            const r = await addTorrent(a);
+            return { done: `Added ${r.name} to qBittorrent${r.paused ? ', paused' : ''}` };
+          },
+        },
         pause: { description: 'Pause all or one torrent', input: z.object({ hash: z.string().default('all') }),
           run: ({ hash }) => api('torrents/stop', { method: 'POST', body: new URLSearchParams({ hashes: hash }) }) },
         resume: { description: 'Resume all or one torrent', input: z.object({ hash: z.string().default('all') }),
           run: ({ hash }) => api('torrents/start', { method: 'POST', body: new URLSearchParams({ hashes: hash }) }) },
       },
       tools: {
+        torrent_add: {
+          label: 'Added a torrent',
+          followUps: ['How are downloads?'],
+          confirm: ({ link, file_id, category, save_path, paused }) => ({
+            title: 'Add this torrent to qBittorrent?', icon: 'download', verb: 'Add',
+            detail: [file_id ? 'the attached .torrent file' : (() => { try { return nameOf({ link: linkOf(link ?? '') }); } catch { return link; } })(),
+              category && `category ${category}`, save_path && `to ${save_path}`, (paused ?? defaults.paused) && 'paused'].filter(Boolean).join(' · ') || undefined,
+          }),
+          description: 'Add a torrent to qBittorrent: a magnet link or a link to a .torrent the person gave (`link`), or a .torrent file they attached in chat (pass its file id as `file_id`). Optionally a category, a save path, and whether to add it paused. Only add what the person asked for, never something you found yourself.',
+          access: 'control',
+          input: z.object({ link: z.string().trim().max(8000).optional(), file_id: z.string().optional(), category: Extra.category, save_path: Extra.savePath, paused: Extra.paused }),
+          async run({ link, file_id, category, save_path, paused }) {
+            if (!link === !file_id) return { data: { error: 'give either a link or an attached .torrent file, not both or neither' } };
+            try {
+              const f = file_id ? await ctx.upload(file_id) : undefined;
+              const r = await addTorrent({ ...(f ? { file: torrentOf(f.name, f.data) } : { link: linkOf(link!) }), category, savePath: save_path, paused });
+              return { data: { added: r.name, category: r.category, savePath: r.savePath, paused: r.paused }, card: await widgets.active.fetch() };
+            } catch (e) { return { data: { error: (e as Error).message } }; }
+          },
+        },
         torrent_control: {
           label: 'Changed a download',
           confirm: async ({ name, do: what }) => ({ title: `${what === 'remove' ? 'Remove' : what === 'pause' ? 'Pause' : 'Resume'} ${await theOne(name).then(t => t.name)}?`, detail: what === 'remove' ? 'The downloaded files are kept' : undefined, icon: 'download', verb: what === 'remove' ? 'Remove' : what === 'pause' ? 'Pause' : 'Resume', danger: what === 'remove' }),

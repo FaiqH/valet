@@ -348,6 +348,11 @@ test('integrations: every command points at an action or tool that exists', asyn
   assert.equal(one('pause ads 5 min')?.name, 'pause');
   assert.equal(one('pause adblock 5 min')?.name, 'pause', 'by the instance\'s own name');
   assert.equal(one('resume ads')?.name, 'pause');
+  // a magnet goes in as typed, capitals and all
+  const magnet = 'magnet:?xt=urn:btih:0123456789ABCDEF0123456789abcdef01234567&dn=Big+Buck+Bunny';
+  const m = clear(match(all, `add torrent ${magnet}`));
+  assert.equal(all.find(e => e.id === m?.id)?.name, 'add');
+  assert.equal((m as any)?.slots?.text, magnet);
 });
 
 test('integrations: Home Assistant names its own lights, and only those it may control', async () => {

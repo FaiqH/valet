@@ -143,7 +143,7 @@ export interface MediaItem {
 }
 /** Why a download isn't moving. `since` is when it last moved (ms); `next` is the step offered on its row. */
 export interface Stall { word?: string; since?: number; why?: string; next?: { label: string; href?: string; action?: string; args?: Record<string, unknown> } }
-export interface MediaCard extends Base { type: 'media'; items: MediaItem[]; empty?: string }
+export interface MediaCard extends Base { type: 'media'; items: MediaItem[]; empty?: string; add?: AddField }
 
 /** A horizontal shelf of artwork (posters, albums, photos), like a row in the Apple TV app. */
 export interface ShelfItem { id?: string; mark?: string; at?: string; title: string; subtitle?: string; note?: string; image?: string; badge?: string; href?: string; backdrop?: string; tone?: Tone; cta?: { label: string; href: string }; doc?: { sender?: string; date?: string; type?: string } }   // cta: the next step, which the whole tile then opens · doc: a document's columns in list view
@@ -153,7 +153,7 @@ export type ServiceState = 'up' | 'degraded' | 'down' | 'off';
 export interface StatusItem { name: string; ok: boolean; ms?: number; detail?: string; href?: string; icon?: string; group?: string; quiet?: boolean; state?: ServiceState }   // quiet: being down is expected, never an alert · state: up, up but unwell, down, or off by choice; left out, it follows from ok and quiet
 /** What a status item's dot should say. Anything counting "services running" should use this, not `ok` alone. */
 /** An add line's argument name and length, with their defaults filled in. */
-export const addOf = (a: AddField) => ({ arg: a.arg ?? 'text', max: a.max ?? 200 });
+export const addOf = (a: AddField) => ({ arg: a.arg ?? 'text', max: a.max ?? 200, fileMax: a.file ? a.file.max ?? 2 ** 20 : 0 });
 export const stateOf = (i: Pick<StatusItem, 'ok' | 'quiet' | 'state'>): ServiceState => i.state ?? (i.ok ? 'up' : i.quiet ? 'off' : 'down');
 /** A widget that can't reach a service the status cards already call down or unhealthy is that one problem, not a second:
  *  it kept its last card, and that card's `source` names the service. */
@@ -202,6 +202,12 @@ export interface Control {
 export interface ControlsCard extends Base { type: 'controls'; items: Control[]; add?: AddField }
 /** A line to type into at the end of a list or controls card ("New task…"): Enter runs `action` with `args` plus the
  *  typed words as `arg`, through the same door, rules and log as a button. The action's own schema decides what it takes. */
+/** A file the add line takes as well as words: sent in place of them as `{ name, data }`, `data` its bytes in base64. */
+export interface AddFile {
+  arg: string;            // which argument the file goes in
+  accept: string;         // what the picker offers, as an <input accept>: ".torrent,application/x-bittorrent"
+  max?: number;           // the largest it takes, in bytes; 1 MB if left out, 2 MB at most
+}
 export interface AddField {
   placeholder: string;    // what the empty line says, e.g. "New task…"
   action: string;         // the action on the same integration instance that takes the words
@@ -209,6 +215,8 @@ export interface AddField {
   args?: Record<string, unknown>;   // fixed arguments sent with them, e.g. which list
   max?: number;           // the most characters the line takes; 200 if left out
   check?: boolean;        // the card is a checklist: the line's button sits where the boxes do, so new words line up with the rest
+  link?: boolean;         // it takes a link, not words: no capitals, spelling or autocorrect on a phone
+  file?: AddFile;         // it also takes a file, picked or dropped on the line
 }
 
 /** A hero visual with its numbers beside it: a device, a room, a camera. `visual.kind` picks a renderer

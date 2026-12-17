@@ -31,7 +31,7 @@ import changedetection from '../src/integrations/changedetection.ts';
 import karakeep from '../src/integrations/karakeep.ts';
 import seerr from '../src/integrations/seerr.ts';
 import tautulli, { raceOf } from '../src/integrations/tautulli.ts';
-import { Activity, outcome, sentence } from '../src/server/activity.ts';
+import { Activity, kept, outcome, sentence } from '../src/server/activity.ts';
 import uptimekuma from '../src/integrations/uptimekuma.ts';
 import { setHouse } from '../src/server/core.ts';
 setHouse({ locale: 'en-US' });   // what the server writes follows a language; these read like a US one wherever they run
@@ -213,6 +213,67 @@ test('qbittorrent: a pack added by hand still finds its show, season and quality
   assert.deepEqual([c.items[0].title, c.items[0].image, c.items[0].tags.slice(0, 2)], ['Full House', 'https://img/w500/fh.jpg', ['Season 3', 'WEBRip-1080p']]);
   assert.equal(c.items[1].title, 'Something.Else.2019.1080p');                                // nothing to match: the name, as it is
   assert.equal(c.items[2].title, 'Full House');                                               // three episodes in one file
+});
+
+test('qbittorrent: a torrent is added from a magnet, a link or a .torrent, with the config\'s defaults, and junk is refused', async () => {
+  const sent: FormData[] = [];
+  let answer: unknown = 'Ok.';
+  const torrent = Buffer.from('d8:announce9:http://t/4:infod4:name4:filee');
+  const ctx = fake((url, init) => {
+    if (url.includes('auth/login')) return new Response('Ok.', { headers: { 'set-cookie': 'SID=x; path=/' } });
+    if (url.includes('torrents/add')) { sent.push(init.body as FormData); return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer)); }
+    if (url.includes('transfer/info')) return new Response(JSON.stringify({ dl_info_speed: 0, up_info_speed: 0 }));
+    return new Response('[]');
+  });
+  ctx.upload = async () => ({ name: 'Big Buck Bunny.torrent', type: 'application/x-bittorrent', data: torrent });
+  const q = make(qbittorrent, { url: 'http://q', username: 'u', password: 'p', add: { category: 'manual' } }, ctx);
+  const add = (a: object) => q.actions!.add.run(q.actions!.add.input.parse(a));
+
+  const magnet = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ft';
+  assert.deepEqual(await add({ text: ` ${magnet} ` }), { done: 'Added Big Buck Bunny to qBittorrent' });
+  assert.deepEqual([sent[0].get('urls'), sent[0].get('category'), sent[0].get('stopped'), sent[0].get('paused'), sent[0].get('savepath')], [magnet, 'manual', 'false', 'false', null]);
+  await add({ text: 'https://example.org/files/Sintel.torrent', paused: true, savePath: '/data/x', category: 'films' });
+  assert.deepEqual([sent[1].get('urls'), sent[1].get('category'), sent[1].get('savepath'), sent[1].get('stopped')], ['https://example.org/files/Sintel.torrent', 'films', '/data/x', 'true']);
+  assert.deepEqual(await add({ file: { name: 'Big Buck Bunny.torrent', data: torrent.toString('base64') } }), { done: 'Added Big Buck Bunny to qBittorrent' });
+  const f = sent[2].get('torrents') as File;
+  assert.equal(f.name, 'Big Buck Bunny.torrent'); assert.deepEqual(Buffer.from(await f.arrayBuffer()), torrent); assert.equal(sent[2].get('urls'), null);
+  assert.deepEqual(await add({ text: 'https://example.org/get/100%25-legal%E0.torrent' }), { done: 'Added 100%25-legal%E0 to qBittorrent' });
+  sent.pop();
+  await add({ text: '0123456789ABCDEF0123456789ABCDEF01234567' });                                   // a bare info hash
+  assert.equal(sent[3].get('urls'), 'magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567');
+
+  // nothing reaches qBittorrent that isn't a torrent
+  const n = sent.length;
+  await assert.rejects(add({ text: 'file:///etc/passwd' }), /magnet link or a link/);
+  await assert.rejects(add({ text: 'magnet:?dn=nothing' }), /no torrent in it/);
+  await assert.rejects(add({ text: 'just some words' }), /magnet link or a link/);
+  await assert.rejects(add({ file: { name: 'notes.txt', data: Buffer.from('hello').toString('base64') } }), /notes\.txt isn't a \.torrent/);
+  assert.throws(() => q.actions!.add.input.parse({}), /magnet link, or pick/);
+  assert.throws(() => q.actions!.add.input.parse({ text: magnet, file: { name: 'a', data: 'eA==' } }), /magnet link, or pick/);
+  assert.equal(sent.length, n);
+
+  // qBittorrent's refusals, old and new
+  answer = 'Fails.';
+  await assert.rejects(add({ text: magnet }), /didn't add it/);
+  answer = { success_count: 0, failure_count: 1, pending_count: 0 };
+  await assert.rejects(add({ text: magnet }), /didn't add it/);
+  answer = { success_count: 1, failure_count: 0, pending_count: 0, added_torrent_ids: ['x'] };
+  await add({ text: magnet });
+
+  // in chat: an attached .torrent by its id, asked about first by name
+  const t = q.tools!.torrent_add;
+  assert.equal((await t.confirm!({ link: magnet } as any, {} as any) as any).detail, 'Big Buck Bunny');
+  assert.equal((await t.confirm!({ file_id: 'abc', paused: true } as any, {} as any) as any).detail, 'the attached .torrent file · paused');
+  const out: any = await t.run({ file_id: 'a'.repeat(24) }, {} as any);
+  assert.deepEqual([out.data.added, out.data.category], ['Big Buck Bunny', 'manual']);
+  assert.match((await t.run({}, {} as any) as any).data.error, /either a link or/);
+
+  // the Downloads card's line takes both, unless the config says no
+  const card: any = await q.widgets.active.fetch();
+  valid(card);
+  assert.deepEqual([card.add.action, card.add.link, card.add.file.arg], ['add', true, 'file']);
+  const off: any = await make(qbittorrent, { url: 'http://q', username: 'u', password: 'p', add: false }, ctx).widgets.active.fetch();
+  assert.equal(off.add, undefined);
 });
 
 test('scrutiny: a failing drive is called out', async () => {
@@ -1085,4 +1146,11 @@ test('repository: traffic sums views per day across repos and ranks where visito
   assert.equal(card.facts[1].value, '6');
   const none = repository.create(repository.config.parse({ repos: ['a/one'] }), fake(() => { throw new Error('403'); }));
   await assert.rejects(none.widgets.traffic.fetch(), /needs a token that can push/);
+});
+
+test('activity: a file sent from a card is kept as a note of its size, not its bytes', () => {
+  const big = 'A'.repeat(3000), a = new Activity();
+  const e = a.add({ who: 'you', via: 'page', what: 'Downloads: add', input: { file: { name: 'Film.torrent', data: big }, category: 'films' }, ok: true });
+  assert.deepEqual(e.input, { file: { name: 'Film.torrent', data: `${'A'.repeat(120)}… (3000 characters)` }, category: 'films' });
+  assert.deepEqual(kept(['short', 3, null]), ['short', 3, null]);
 });
