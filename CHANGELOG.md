@@ -13,6 +13,7 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 ### Changed
 
 - The activity log keeps a long input (such as a file sent from a card) as its first characters and its length, not all of it.
+- The docs site's Vite, updated for GHSA-p4f5-76q4-ffq7 (build time only: the site is static, and Valet's own Vite wasn't affected).
 
 ## [0.9.3] - 2026-12-16
 
