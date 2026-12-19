@@ -1,7 +1,7 @@
 // Prowlarr and Bazarr: the plumbing behind downloads. Which indexers are failing (and until when they're paused), and
 // how many episodes and movies are still missing subtitles.
 import { z } from 'zod';
-import { defineIntegration, fmt, type Instance } from '../server/core.ts';
+import { defineIntegration, fmt, iconFor, type Instance } from '../server/core.ts';
 
 export default defineIntegration({
   type: 'indexers',
@@ -38,7 +38,7 @@ export default defineIntegration({
               note: s.subs ? (missing ? `${missing} missing subtitles` : 'subtitles complete') : undefined,
               summary: { label: 'Indexers', icon: 'search', value: s.indexers ? `${s.indexers.length - bad.length}/${s.indexers.length}` : '–', tone: bad.length ? 'warn' : 'good',
                 sub: bad.length ? `${bad.map(b => b.name).join(', ')} failing` : 'All working', detail: s.subs ? (missing ? `${missing} subs missing` : 'subs complete') : undefined },
-              items: (s.indexers ?? []).map(i => ({ name: i.name, ok: i.ok, state: i.ok ? 'up' as const : 'degraded' as const, detail: i.ok ? undefined : until(i.until), quiet: !i.ok })),
+              items: (s.indexers ?? []).map(i => ({ name: i.name, icon: iconFor(i.name), ok: i.ok, state: i.ok ? 'up' as const : 'degraded' as const, detail: i.ok ? undefined : until(i.until), quiet: !i.ok })),
               buttons: bad.length && cfg.prowlarr ? [{ label: 'Test again', action: 'retest' }] : undefined,
             };
           },
@@ -62,7 +62,7 @@ export default defineIntegration({
             if (!cfg.prowlarr) return { data: { error: 'Prowlarr is not configured' } };
             await ctx.http(`${cfg.prowlarr.url.replace(/\/$/, '')}/api/v1/indexer/testall`, { method: 'POST', headers: { 'X-Api-Key': cfg.prowlarr.apiKey }, as: 'response' });
             const s = await state();
-            return { data: s, card: { type: 'status', title: 'Indexers', icon: 'search', items: (s.indexers ?? []).map(i => ({ name: i.name, ok: i.ok })) } };
+            return { data: s, card: { type: 'status', title: 'Indexers', icon: 'search', items: (s.indexers ?? []).map(i => ({ name: i.name, icon: iconFor(i.name), ok: i.ok })) } };
           },
         },
         indexer_health: {

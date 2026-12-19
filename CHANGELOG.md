@@ -5,6 +5,10 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+
+- The Indexers card shows each indexer's own icon, like the Services and Containers cards do, named from the indexer's Prowlarr name through the dashboard-icons set. Indexers the set doesn't know keep the blank space, as a service with no icon does.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added
