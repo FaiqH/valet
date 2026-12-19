@@ -73,7 +73,7 @@ export default defineIntegration({
           },
         },
         recent: {
-          title: 'Recently added', interval: 900_000, card: 'shelf',
+          title: 'Recently added', interval: 300_000, card: 'shelf',
           async fetch() {
             const list = (await post<any[]>('Series/recently-added-v2?pageNumber=1&pageSize=12', {}) ?? []).filter(s => int(s.id));
             return { type: 'shelf', title: 'Recently added', icon: 'book', href: web, source, aspect: 'poster', items: list.map(tile), empty: 'Nothing added yet',

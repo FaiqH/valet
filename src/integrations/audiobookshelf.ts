@@ -124,7 +124,7 @@ export default defineIntegration({
         },
       },
       recent: {
-        title: 'New on the shelf', interval: 900_000, card: 'shelf',
+        title: 'New on the shelf', interval: 300_000, card: 'shelf',
         async fetch() {
           const ls = (await libraries()).filter(l => l.mediaType === 'book');
           const got = await Promise.all(ls.map(l => api<any>(`libraries/${encodeURIComponent(l.id)}/items?sort=addedAt&desc=1&limit=12&minified=1`).then(r => r?.results ?? [], () => [])));
