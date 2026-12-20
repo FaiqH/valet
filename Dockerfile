@@ -16,6 +16,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/docs ./docs
 COPY --from=build /app/website/src/content/docs ./website/src/content/docs
 COPY package.json ./
+# tile icons the dashboard-icons set has no mark for, served by /api/icon before the CDN
+COPY --from=build /app/local-icons ./local-icons
 USER node
 EXPOSE 7575
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { watch } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
@@ -237,6 +237,7 @@ app.get('/api/font', async c => {
 // Service icons from the open dashboard-icons set (the one Homepage uses), and sites' own favicons, fetched once by
 // the server and cached on disk: the browser never talks to a CDN, and the page works offline after the first load.
 const ICON_DIR = resolve(DATA, 'icons'), noIcon = new Set<string>();
+const LOCAL_ICONS = resolve('local-icons');   // icons checked into the repo: the volume's data/icons wins over these
 const cached = async (file: string, url: string, type: string, c: Context) => {
   let body = await readFile(file).catch(() => null);
   if (!body) {
@@ -254,6 +255,12 @@ app.get('/api/icon/:slug', async c => {
   // your own icon: drop data/icons/<slug>.svg (or .png) and it wins over the CDN
   const svg = await readFile(resolve(ICON_DIR, `${slug}.svg`)).catch(() => null);
   if (svg) return c.body(svg, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' });
+  // icons shipped with Valet itself (local-icons/): tiles the dashboard-icons set has no mark for,
+  // served from the image so they work without seeding the icon volume
+  const shippedSvg = await readFile(resolve(LOCAL_ICONS, `${slug}.svg`)).catch(() => null);
+  if (shippedSvg) return c.body(shippedSvg, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=604800' });
+  const shippedPng = await readFile(resolve(LOCAL_ICONS, `${slug}.png`)).catch(() => null);
+  if (shippedPng) return c.body(shippedPng, 200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' });
   // "immich-postgres" has no icon of its own, but "immich" does. What isn't there is remembered, so the CDN is asked once.
   const parts = slug.split('-').slice(0, 6);
   for (let n = parts.length; n > 0; n--) {
@@ -780,5 +787,10 @@ const cacheFor = (path: string) => path.includes('/assets/') ? 'public, max-age=
 app.use('/*', serveStatic({ root: './dist/web', onFound: (path, c) => { c.header('Cache-Control', cacheFor(path)); } }));
 app.get('*', serveStatic({ path: './dist/web/index.html', onFound: (_, c) => { c.header('Cache-Control', 'no-cache'); } }));
 
-serve({ fetch: app.fetch, port: PORT, hostname: HOST }, i =>
-  console.log(`valet on http://${HOST}:${i.port} · ${site.instances.size} integrations · ${site.placed.size} widgets${site.problems.length ? ` · ${site.problems.length} config problems (node dist/server.js config check)` : ''}`));
+serve({ fetch: app.fetch, port: PORT, hostname: HOST }, i => {
+  // fingerprint the VALET_ env vars: compose bakes env_file into the container at create, so a rotate
+  // followed only by docker restart leaves every key stale. The hashes (never the values) can be
+  // diffed against the .env file to prove a recreate picked the rotation up.
+  const envVars = Object.entries(process.env).filter((e): e is [string, string] => e[0].startsWith('VALET_') && !!e[1]);
+  console.log(`env: ${envVars.length} VALET_ vars · ${envVars.map(([k, v]) => `${k}=${createHash('sha256').update(v).digest('hex').slice(0, 8)}`).join(' ')}`);
+  console.log(`valet on http://${HOST}:${i.port} · ${site.instances.size} integrations · ${site.placed.size} widgets${site.problems.length ? ` · ${site.problems.length} config problems (node dist/server.js config check)` : ''}`);});

@@ -5,9 +5,15 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+
+- The server fingerprints its `VALET_` environment variables at boot: one log line of `KEY=hash` for each (SHA-256, first 8 hex characters, values never logged). Compose bakes `env_file` into a container when it is created, so `docker restart` never picks up a rotated key and every token goes stale together. Diffing the fingerprints against the `.env` file proves whether a recreate carried the rotation, without exposing any value.
+
 ### Changed
 
 - The Indexers card shows each indexer's own icon, like the Services and Containers cards do, named from the indexer's Prowlarr name through the dashboard-icons set. Indexers the set doesn't know keep the blank space, as a service with no icon does.
+- Icons checked into `local-icons/` (for tiles the dashboard-icons set has no mark for) are now served by `/api/icon/:slug` from the image itself, after the data volume's `data/icons/` overrides and before the CDN. Previously they were checked in but never served, so they worked only if hand-copied into the icon volume.
+- Recently added shelves (Kavita's and Audiobookshelf's) refresh every 5 minutes instead of 15, so a grab lands on the dashboard sooner. The widget engine polls only while a browser is connected, so the extra cadence costs nothing when nobody is watching.
 
 ## [0.10.0] - 2026-12-17
 
