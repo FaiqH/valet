@@ -21,7 +21,8 @@ async function pages(base = process.env.VALET_DOCS ?? process.cwd()) {
       const files = await readdir(dir, { recursive: true }).catch(() => [] as string[]);
       for (const f of files.filter(f => /\.mdx?$/.test(f))) {
         const { title, text } = plain(await readFile(join(dir, f), 'utf8'));
-        out.push({ page: relative(base, join(dir, f)).replace(/^website\/src\/content\/docs\//, 'guide/').replace(/\.mdx?$/, ''), title, text });
+        // relative() gives backslashes on Windows; page names are forward-slashed everywhere else
+        out.push({ page: relative(base, join(dir, f)).replace(/\\/g, '/').replace(/^website\/src\/content\/docs\//, 'guide/').replace(/\.mdx?$/, ''), title, text });
       }
     }
     return out;

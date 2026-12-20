@@ -15,6 +15,11 @@ Notable changes to Valet. The format follows [Keep a Changelog](https://keepacha
 - Icons checked into `local-icons/` (for tiles the dashboard-icons set has no mark for) are now served by `/api/icon/:slug` from the image itself, after the data volume's `data/icons/` overrides and before the CDN. Previously they were checked in but never served, so they worked only if hand-copied into the icon volume.
 - Recently added shelves (Kavita's and Audiobookshelf's) refresh every 5 minutes instead of 15, so a grab lands on the dashboard sooner. The widget engine polls only while a browser is connected, so the extra cadence costs nothing when nobody is watching.
 
+### Fixed
+
+- The build writes `dist/server.js` through a node script instead of a shell `echo`, which produced a broken entry file on Windows: cmd.exe keeps the double quotes of an `echo` argument, so the file held a string literal rather than the import, and anything that started the built server (npm start, the Docker image, the hostile and exposure test suites) exited silently at boot.
+- Docs search reads page names with forward slashes whatever the platform: `relative()` gives backslashes on Windows, which never matched the docs-site path rewrite, so on a Windows checkout the palette's docs results were always empty.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added

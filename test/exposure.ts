@@ -503,9 +503,11 @@ wall:
     assert.equal((await press('house', 'set', { entity_id: 'light.lamp', value: true })).status, 200);
     assert.equal((await press('house', 'press', { entity_id: 'scene.movie' })).status, 200);
     assert.equal(await log(), 'set light.lamp true\npress scene.movie\n');
-    // the log is written a moment after the answer: read it until both presses are there
+    // the log is written a moment after the answer: read it until both presses have landed,
+    // counted from before them (an entry already in activity.json would otherwise satisfy the count)
+    const entriesBefore = await readFile(join(s.dir, 'activity.json'), 'utf8').then(JSON.parse, (): unknown[] => []);
     let entries: { who: string; ok: boolean }[] = [];
-    for (let i = 0; i < 500 && entries.length < 2; i++) entries = await readFile(join(s.dir, 'activity.json'), 'utf8').then(JSON.parse, () => []);
+    for (let i = 0; i < 500 && entries.length < entriesBefore.length + 2; i++) entries = await readFile(join(s.dir, 'activity.json'), 'utf8').then(JSON.parse, () => []);
     assert.deepEqual(entries.slice(-2).map((e: { who: string; ok: boolean }) => [e.who, e.ok]), [['Wall display', true], ['Wall display', true]]);
   });
 
